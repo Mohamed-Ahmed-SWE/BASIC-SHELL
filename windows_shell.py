@@ -44,12 +44,11 @@ class WindowsShell(shell_core.Shell):
         return name.upper()
 
     def find_program(self, words):
-        program = shutil.which(words[0], path=self.variables.get("PATH"))
-        if program:
-            return [program] + words[1:]
+        # First, because programs such as Git bring their own "dir"
         if words[0].lower() in CMD_COMMANDS:
             return ["cmd", "/c"] + words
-        return None
+        program = shutil.which(words[0], path=self.variables.get("PATH"))
+        return [program] + words[1:] if program else None
 
     def start_background(self, commands):
         processes, _ = self.start_commands(commands, background=True,

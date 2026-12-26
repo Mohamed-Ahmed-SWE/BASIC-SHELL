@@ -127,7 +127,7 @@ class ShellTests(unittest.TestCase):
     def test_windows_commands_and_paths(self):
         self.type("mkdir sub", "echo hi > sub\\file.txt", "copy sub\\file.txt sub\\copy.txt > nul", 'mkdir "a b"')
         self.assertEqual((self.work / "sub" / "copy.txt").read_text(), "hi\n")
-        self.assertIn("file.txt", self.type("dir sub"))
+        self.assertEqual(self.type("dir /b sub"), "copy.txt\nfile.txt\n")
         self.assertIn("hi", self.type("type sub\\file.txt"))
 
     @unittest.skipIf(WINDOWS, "Only on Linux and macOS")
