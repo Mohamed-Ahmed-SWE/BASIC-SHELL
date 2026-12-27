@@ -1,10 +1,14 @@
+import os
+import queue
+import subprocess
+import sys
+import threading
 import tkinter as tk
 from tkinter import scrolledtext
-import subprocess
-import threading
 
 
-CLI_PROGRAM = "CLI.py"
+CLI_PROGRAM = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "windows_shell.py" if os.name == "nt" else "linux_shell.py")
 
 class GUIApp:
     def __init__(self, root):
@@ -22,9 +26,12 @@ class GUIApp:
         self.command_input = tk.Entry(self.root, font=("Courier", 12))
         self.command_input.pack(fill=tk.X, padx=5, pady=5)
         self.command_input.bind("<Return>", self.send_command)
+        self.command_input.focus()
 
         self.process = None
+        self.output_lines = queue.Queue()
         self.start_cli()
+        self.show_output()
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
@@ -32,55 +39,81 @@ class GUIApp:
 
         try:
             self.process = subprocess.Popen(
-                ["python3", CLI_PROGRAM],  
+                [sys.executable, "-u", "-X", "utf8", CLI_PROGRAM, "--no-prompt"],
                 stdin=subprocess.PIPE,   
                 stdout=subprocess.PIPE,  
-                stderr=subprocess.PIPE,  
-                text=True,                
+                stderr=subprocess.STDOUT,
+                encoding="utf-8",
+                errors="replace",
                 bufsize=1,                
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
             
-            threading.Thread(target=self.read_output, daemon=True).start()
-        except FileNotFoundError:
-            self.output_widget.configure(state="normal")
-            self.output_widget.insert(tk.END, f"Error: {CLI_PROGRAM} not found.\n")
-            self.output_widget.configure(state="disabled")
+            threading.Thread(target=self.read_output, args=(self.process,), daemon=True).start()
+        except OSError as error:
+            self.write(f"Error: the shell could not start. {error}\n")
 
-    def read_output(self):
+    def read_output(self, process):
+        """Runs in its own thread. Only the window's thread may change the window"""
 
-        for line in self.process.stdout:
-            self.output_widget.configure(state="normal")
-            self.output_widget.insert(tk.END, line)
-            self.output_widget.see(tk.END)
-            self.output_widget.configure(state="disabled")
-        self.process.stdout.close()
+        for line in process.stdout:
+            self.output_lines.put(line)
+        process.stdout.close()
+        self.output_lines.put(process.wait())
+
+    def show_output(self):
+
+        while not self.output_lines.empty():
+            line = self.output_lines.get()
+            if isinstance(line, str):
+                self.write(line)
+            elif line == 0:
+                self.root.destroy()  # The user typed exit
+                return
+            else:
+                self.write(f"The shell stopped (code {line}). Your next command starts it again.\n")
+        self.root.after(50, self.show_output)
+
+    def write(self, text):
+
+        self.output_widget.configure(state="normal")
+        self.output_widget.insert(tk.END, text)
+        self.output_widget.see(tk.END)
+        self.output_widget.configure(state="disabled")
 
     def send_command(self, event=None):
 
         command = self.command_input.get().strip()
         if not command:
             return 
-
-        self.output_widget.configure(state="normal")
-        if command.lower() == "clear":
-            self.output_widget.delete(1.0, tk.END)  
-            self.output_widget.insert(tk.END, "Terminal cleared.\n")
-        else:
-            self.output_widget.insert(tk.END, f"Command> {command}\n")
-        self.output_widget.configure(state="disabled")
-        self.output_widget.see(tk.END)
-
-        if self.process and self.process.stdin:
-            self.process.stdin.write(command + "\n")
-            self.process.stdin.flush()
-
         self.command_input.delete(0, tk.END)
+
+        if command.lower() == "clear":
+            self.output_widget.configure(state="normal")
+            self.output_widget.delete(1.0, tk.END)  
+            self.output_widget.configure(state="disabled")
+            self.write("Terminal cleared.\n")
+            return
+
+        self.write(f"Command> {command}\n")
+        if self.process is None or self.process.poll() is not None:
+            self.start_cli()
+        try:
+            if self.process:
+                self.process.stdin.write(command + "\n")
+                self.process.stdin.flush()
+        except OSError:
+            self.write("Error: the shell did not receive the command. Please try again.\n")
 
     def on_close(self):
 
-        if self.process:
-            self.process.terminate()
-            self.process.wait()
+        if self.process and self.process.poll() is None:
+            try:
+                self.process.stdin.close()  # The shell saves its history and ends
+                self.process.wait(1)
+            except (OSError, subprocess.TimeoutExpired):
+                self.process.terminate()
+                self.process.wait()
         self.root.destroy()
 
 if __name__ == "__main__":
