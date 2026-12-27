@@ -8,7 +8,11 @@ It was made to learn how a shell works: processes, pipes, redirection, backgroun
 
 ## Demo video
 
-<!-- PUT THE VIDEO LINK HERE -->
+
+
+https://github.com/user-attachments/assets/09740f7d-a632-4f93-84bc-0e5e9ac6862d
+
+
 [Watch the demo](docs/demo.mp4)
 
 ## Features
