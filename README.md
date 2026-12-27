@@ -15,6 +15,10 @@ https://github.com/user-attachments/assets/09740f7d-a632-4f93-84bc-0e5e9ac6862d
 
 [Watch the demo](docs/demo.mp4)
 
+## Team
+
+Mohamed Ahmed, Abdelrahman Ahmed Hamdy and Menna.
+
 ## Features
 
 | Feature | Example |
